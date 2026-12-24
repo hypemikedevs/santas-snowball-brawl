@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#103a88">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Snow Brawl">
+<meta name="description" content="Join Santa and his friends for a snowball fight! Play through 12 snowy stages or challenge a friend on the same screen.">
+<title>Santa’s Snowball Brawl</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" as="image" href="art/crew.webp">
+<link rel="preload" as="image" href="art/logo.webp">
+<link rel="preload" as="font" type="font/ttf" href="nunito.ttf" crossorigin>
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<main id="app">
+ <div id="scenery"></div>
+ <canvas id="arena" aria-label="Snowball arena. Tap a friend to throw."></canvas>
+ <canvas id="flakes" aria-hidden="true"></canvas>
+ <section id="home">
+  <header>
+   <button class="score" data-do="levels" aria-label="Stars and levels"><img src="art/icons0.webp" alt=""><span id="starCount">0</span><small>/ 36</small></button>
+   <aside>
+    <button class="round" data-do="audio" id="audio" aria-label="Toggle sound"></button>
+    <button class="round" data-do="settings" id="settings" aria-label="Settings"></button>
+   </aside>
+  </header>
+  <div id="menu">
+   <h1><img alt="Santa’s Snowball Brawl" src="art/logo.webp" fetchpriority="high"></h1>
+   <div id="heroesArt"><img id="group" src="art/crew.webp" alt="" fetchpriority="high"></div>
+   <div id="actions">
+    <button id="play" class="primary" data-do="play"><svg viewBox="0 0 40 44" aria-hidden="true"><path fill="white" d="M4 7Q4 -1 12 3L36 17Q43 22 36 27L12 41Q4 45 4 37Z"/></svg>PLAY</button>
+    <nav>
+     <button data-do="heroes"><span class="tile hero"><img id="avatar" src="art/front0.webp" alt=""></span><b>Heroes</b></button>
+     <button data-do="levels"><span class="tile"><img src="art/icons1.webp" alt=""></span><b>Levels</b></button>
+     <button data-do="duel"><span class="tile vs"><i>VS</i></span><b>Duel</b></button>
+     <button data-do="awards"><span class="tile"><img src="art/icons2.webp" alt=""></span><b>Awards</b></button>
+    </nav>
+   </div>
+  </div>
+ </section>
+ <section id="hud" hidden>
+  <header>
+   <div id="hearts"></div>
+   <div id="goal"><strong id="goalname"></strong><span id="progress"></span><div><i id="bar"></i></div></div>
+   <div class="group"><div id="timer"></div><button class="round" data-do="pause" id="pause" aria-label="Pause game"></button></div>
+  </header>
+  <div id="notice" role="status"></div>
+  <div id="combo"></div>
+  <div id="controls">
+   <button id="power" data-do="power" aria-label="Blizzard"><span>Blizzard</span></button>
+   <button id="shield" data-do="shield" aria-label="Shield"><span>Shield</span></button>
+  </div>
+  <div id="hint"></div>
+ </section>
+ <div id="overlay" hidden><section id="panel" aria-modal="true" role="dialog" aria-labelledby="panelTitle"></section></div>
+ <canvas id="party" aria-hidden="true"></canvas>
+ <div id="toast" role="status" hidden></div>
+</main>
+<script src="engine.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
