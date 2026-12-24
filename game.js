@@ -14,14 +14,21 @@ function pic(...names){return `<svg viewBox="0 0 24 24" aria-hidden="true" fill=
 function art(n,cl=''){return `<img alt="" src="art/${typeof n==='number'?'icons'+n:n}.webp" class="${cl}">`}
 function button(a,s,c='blue',extra=''){return `<button data-do="${a}" class="${c}" ${extra}>${s}</button>`}
 const stars=n=>[1,2,3].map(i=>art(0,n<i?'empty':'')).join('');
-const storageKey='snow.brawl.1';
-let profile={stars:Array(12).fill(0),scores:Array(12).fill(0),hero:0,blocks:0,tags:0,gifts:0,combo:0,duel:0,rounds:0,muted:false,music:true,cozy:false,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches};
-let noStorage=false;
-try{Object.assign(profile,JSON.parse(localStorage.getItem(storageKey)||'{}'))}catch{noStorage=true}
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(profile))}catch{if(!noStorage)toast('Progress stays only in this tab.');noStorage=true}}
+let roaming=null,noStorage=false;
+function loadProfile(){
+ const motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ try{return restoreProfile(JSON.parse(localStorage.getItem(storageKey)||'{}')||{},motion)}
+ catch{noStorage=true;return restoreProfile({},motion)}
+}
+let profile=loadProfile();
+function save(){
+ try{localStorage.setItem(storageKey,JSON.stringify(profile));noStorage=false}
+ catch{toast('Progress stays only in this tab.');noStorage=true}
+}
+const nextLevel=()=>Math.min(stages.length-1,completed());
 const completed=()=>profile.stars.filter(s=>s>0).length;
 const total=()=>profile.stars.reduce((a,b)=>a+b,0);
-let current=Math.min(11,completed()),selected=profile.hero,g=null,page='',duel=null,lastFocus=null;
+let current=nextLevel(),selected=profile.hero,g=null,page='',duel=null,lastFocus=null;
 let queued=null,queueAge=0;
 let time=0,now=0,paused=false,hold=null,noticeTime=0,finishTime=0,toastTimer,confetti=[],fx=[],hudKey='';
 let giftName=(new URLSearchParams(location.hash.slice(1)).get('gift')||'').replace(/[^\p{L} \-']/gu,'').trim().slice(0,18);
@@ -31,7 +38,7 @@ const visual={};
 const loadArt=k=>new Promise(resolve=>{
  const im=visual[k]=new Image();im.onload=()=>resolve(true);im.onerror=()=>resolve(false);im.src='art/'+k+'.webp'
 });
-const ready=Promise.all(['fort',...scenes,...Array.from({length:6},(_,i)=>['front'+i,'back'+i,'icons'+i]).flat()].map(loadArt));
+const ready=Promise.all(['fort','bridge','props',...scenes,...roster.flatMap((_,i)=>['front'+i,'back'+i]),...Array.from({length:6},(_,i)=>'icons'+i)].map(loadArt));
 let context,buf={},song=null,gain,unlocked=false;
 const sounds=['theme','hit','throw','win','pop','spark'];
 const data={};
@@ -66,53 +73,74 @@ function updateHome(){
  $('audio').setAttribute('aria-label',profile.muted?'Turn sound on':'Mute sound');
  $('settings').innerHTML=pic('gear');$('pause').innerHTML=pic('pause');
  document.documentElement.style.setProperty('--motion',profile.motion?1:0);
- document.getAnimations?.().forEach(a=>profile.motion?a.play():a.pause());
+ document.documentElement.classList.toggle('reduced',!profile.motion);
 }
 function close(){
- page='';$('overlay').hidden=true;$('home').inert=false;$('hud').inert=false;
+ page='';$('overlay').hidden=true;$('home').inert=false;$('hud').inert=false;$('trek').inert=false;
  if(lastFocus&&lastFocus.isConnected&&!lastFocus.closest('[hidden]'))lastFocus.focus({preventScroll:true});
  lastFocus=null
 }
 function show(key,title,body,x='close',wide=false){
+ // Ignore a late asset load if a player moved to another menu.
+ requestNo++;
  if(!page)lastFocus=document.activeElement;
- page=key;hold=null;$('overlay').hidden=false;$('home').inert=true;$('hud').inert=true;
+ page=key;hold=null;$('overlay').hidden=false;$('home').inert=true;$('hud').inert=true;$('trek').inert=true;
  let p=$('panel');p.className=wide?'wide':'';
  p.innerHTML=`<div class="head"><h2 id="panelTitle">${title}</h2>${x?button(x,'','close round red','aria-label="Close"'):''}</div><div class="content">${body}</div>`;
  p.scrollTop=0;
  const focus=p.querySelector('.primary')||p.querySelector('button:enabled');focus?.focus({preventScroll:true})
 }
 function home(){
+ requestNo++;leaveTrail();
  queued=null;close();g=null;duel=null;paused=false;hold=null;fx=[];finishTime=0;
  $('app').classList.remove('playing');$('home').hidden=false;$('hud').hidden=true;updateHome();music()
 }
+function difficultyBar(){
+ return `<div class="modes" role="group" aria-label="Difficulty">${difficulties.map((t,i)=>button('mode-'+i,t,'mode',`aria-pressed="${!profile.cozy&&profile.difficulty===i}"`)).join('')}</div>
+ <small class="sub difficulty">${profile.cozy?'Cozy is on. Pick a speed to turn it off.':['Original pace · Learn to aim and block','Quick throws · Watch for pairs','Fast volleys · Up to three throwers'][profile.difficulty]}</small>`
+}
 function heroes(){
  const info=roster[selected],free=completed()>=info[2];
- show('heroes','Pick a hero',`<div class="cards">${roster.map(([name,ability,level],i)=>button('pick-'+i,art('front'+i)+
- (completed()<level?`<span class="lock">${pic('lock')} Lv ${level}</span>`:'')+`<b>${name}</b>`,'card '+(i===selected?'pick ':'')+(completed()<level?'locked':''),`aria-pressed="${i===selected}"`)).join('')}</div>
- <p>${info[1]}</p>${free?button('choose','Choose '+info[0],'primary'):button('levels','Beat level '+info[2]+' to unlock')}`);
+
+ show('heroes','Pick a hero',`<div class="heroSpot">${art('front'+selected)}<div><h3>${selected===8?'Candy Cane Princess':info[0]}</h3><p>${info[1]}</p></div></div>
+ ${free?button('choose','Choose '+info[0],'primary'):button('levels','Beat level '+info[2]+' to unlock')}
+ <div class="cards">${[0,6,1,2,3,4,5,7,8,9].map(i=>{
+  const [name,,level]=roster[i],locked=completed()<level;
+  return button('pick-'+i,art('front'+i)+(locked?`<span class="lock">${pic('lock')} Lv ${level}</span>`:'')+`<b>${name}</b>`,'card '+(i===selected?'pick ':'')+(locked?'locked':''),`aria-pressed="${i===selected}"`)
+ }).join('')}</div>`,'close',true);
+
 }
 function levels(){
- show('levels','Choose a level',lands.map((name,z)=>`<div class="chapter" style="background-image:linear-gradient(#001e5866,#001e5822),url(art/${scenes[z]}.webp)"><h3>${name}</h3><div class="levelRow">${[0,1,2,3].map(i=>{
- const n=z*4+i,l=n>completed(),s=profile.stars[n];return button('stage-'+n,`${l?pic('lock'):n+1}<span class="stars">${stars(s)}</span>`,'card '+(n===current?'pick':''),`${l?'disabled':''} aria-label="Level ${n+1}, ${s} stars"`)
- }).join('')}</div></div>`).join('')+'<div class="sub">Earn stars for winning, losing at most one heart and landing a combo of 5 (3 in level 1).</div>','close',true)
+ show('levels','Choose a level',difficultyBar()+lands.map((name,z)=>`<div class="chapter" style="background-image:linear-gradient(#001e5866,#001e5822),url(art/${scenes[z]}.webp)"><h3>${name}</h3><div class="levelRow">${[0,1,2,3].map(i=>{
+ const n=z*4+i,l=n>completed(),s=profile.stars[n];return button('stage-'+n,`${l?pic('lock'):n+1}<span class="stars">${stars(s)}</span>${profile.ranks[n]>1?'<i>'+difficulties[profile.ranks[n]-1]+'</i>':''}`,'card '+(n===current?'pick':''),`${l?'disabled':''} aria-label="Level ${n+1}, ${s} stars"`)
+ }).join('')}</div></div>`).join('')+'<div class="sub">Earn stars for winning, losing at most one heart and landing a combo of 5 (3 in level 1).</div>','close',true);
+ if(current>=8)$('panel').scrollTop=$('panel').querySelectorAll('.chapter')[Math.floor(current/4)].offsetTop-84
 }
 function awards(){
- const badges=[[0,'First flurry','Win a round',completed()],[5,'Snowball ace','Land 100 hits',profile.tags>=100],[4,'Quick mittens','Block 5 throws',profile.blocks>=5],[3,'Gift catcher','Hit 5 gifts',profile.gifts>=5],[0,'On a roll','Get a 10-hit combo',profile.combo>=10],[2,'Best buddies','Finish a duel',profile.rounds>0],[2,'Royal champion','Beat all 12 levels',completed()===12],[0,'Star collector','Earn all 36 stars',total()===36]];
- show('awards','Trophy shelf',`<h3>${badges.filter(b=>b[3]).length} of 8 awards</h3><p>${profile.tags} hits · ${profile.blocks} ${profile.blocks===1?'block':'blocks'} · ${profile.gifts} ${profile.gifts===1?'gift':'gifts'}<br>Best combo ×${profile.combo} · Duel best ${profile.duel}</p><div class="options">${badges.map(([icon,t,d,ok])=>`<div class="row badge ${ok?'earned':''}">${art(icon)}<div><b>${t}</b><small>${d}</small></div>${ok?'<span>✓</span>':pic('lock')}</div>`).join('')}</div>`)
+ const badges=trophies(profile),count=badges.filter(b=>b[3]).length,all=count===badges.length;
+ show('awards','Trophy shelf',`<h3>${all?'You did it! ':''}${count} of ${badges.length} awards</h3>
+ <p>${completed()} levels · ${total()} stars · ${profile.journey.filter(q=>q.won).length} gates<br>${profile.tags} hits · ${profile.blocks} blocks · ${profile.gifts} gifts<br>Best combo ×${profile.combo} · Duel best ${profile.duel}</p>
+ ${all?button('reset','Start a new game'):''}<div class="options">${badges.map(([icon,t,d,ok])=>`<div class="row badge ${ok?'earned':''}">${art(icon)}<div><b>${t}</b><small>${d}</small></div>${ok?'<span>✓</span>':pic('lock')}</div>`).join('')}</div>`)
+}
+function resetGame(confirm=false){
+ show(confirm?'erase':'reset',confirm?'Last check':'Start over?',`${art('front6','medal')}<h3>${total()} stars · ${completed()} levels · ${trophies(profile).filter(b=>b[3]).length} awards</h3>
+ <p>${confirm?'You can’t undo this. Your sound and motion settings will stay.':'This clears stars, scores, unlocked heroes, awards and the whole adventure in this browser. Santa and Piper will still be ready to play.'}</p>
+ ${button('home','Keep playing','primary')}${button(confirm?'erase':'confirm',confirm?'Erase progress now':'Continue to reset','blue red')}`,'settings')
 }
 function settings(){
- const opts=[['muted','Sound','Game sounds and music'],['music','Music','Holiday soundtrack'],['cozy','Cozy mode','No timer or lost hearts in levels'],['motion','Extra motion','Snowfall and celebrations']];
- show('settings','Settings',`<div class="options">${opts.map(([k,t,d])=>{
+ const opts=[['muted','Sound','Game sounds and music'],['music','Music','Holiday soundtrack'],['cozy','Cozy mode','No timer or lost hearts in solo play'],['motion','Extra motion','Snowfall and celebrations']];
+ show('settings','Settings',`${difficultyBar()}<div class="options">${opts.map(([k,t,d])=>{
  let on=k==='muted'?!profile.muted:profile[k];
  return button('set-'+k,`<div><b>${t}</b><small>${d}</small></div><span class="switch">${on?'On':'Off'}</span>`,'row',`aria-pressed="${on}"`)
- }).join('')}</div><div class="line">${button('help','How to play')}${button('share','Share game')}</div>${giftName?button('letter','Read my card'):''}<small class="sub">${noStorage?'This browser can’t save your progress.':'Stars and heroes are saved on this device.'}</small>`)
+ }).join('')}</div><div class="line">${button('help','How to play')}${button('share','Share game')}</div>${giftName?button('letter','Read my card'):''}<small class="sub">${noStorage?'This browser can’t save your progress.':'Stars and heroes are saved on this device.'}</small>${button('reset','Reset game','quiet')}`)
 }
+
 function help(){
- show('help','How to play',`<div class="options">${[[5,'Tap a friend','Hold and slide to keep throwing. Hit the goal before time runs out.'],[4,'Watch for “!”','Hit that friend before they throw, or tap Shield when you see a red snowball.'],[0,'Make a blizzard','Every hit fills the purple button. When it glows, tap to hit everyone!'],[3,'Aim for gifts','Find a heart, a time freeze or a full blizzard.'],[2,'Catch the crown','In every fourth level, only hits on the crowned friend count toward the goal.']].map(([i,t,s])=>`<div class="row">${art(i)}<div><b>${t}</b><small>${s}</small></div></div>`).join('')}</div><p class="sub">Keyboard · 1–5 to aim, Space for shield, B for blizzard, P to pause.</p>${button(g?'pausePanel':'close','Got it','primary')}`,g?'pausePanel':'settings')
+ show('help','How to play',`<div class="options">${[[5,'Tap a friend','Hold and slide to keep throwing. Hit the goal before time runs out.'],[4,'Watch for “!”','Hit them early or use Shield. On Hard, a last-second hit won’t stop a throw.'],[0,'Make a blizzard','Every hit fills the purple button. When it glows, tap to hit everyone!'],[3,'Aim for gifts','Find a heart, a time freeze or a full blizzard.'],[2,'Catch the crown','In every fourth level, only hits on the crowned friend count toward the goal.']].map(([i,t,s])=>`<div class="row">${art(i)}<div><b>${t}</b><small>${s}</small></div></div>`).join('')}</div><p class="sub">Keyboard · 1–5 to aim, Space for shield, B for blizzard, P to pause.</p>${button(g?'pausePanel':'close','Got it','primary')}`,g?'pausePanel':'settings')
 }
 function share(){
- const link=new URL('./',location.href).href;
- show('share','Play with friends',`${art(3,'medal')}<p>Share this link to play on another device.</p><input id="link" aria-label="Game link" readonly>${button('copy','Copy link','primary')}<h3>On an iPhone</h3><p>Open in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App and tap Add.</p>`,'settings');$('link').value=link;
+ const link='https://hypemikedevs.github.io/santas-snowball-brawl/';
+ show('share','Play with friends',`${art(3,'medal')}<p>Send a friend the game link. Your stars and heroes stay on your device.</p><input id="link" aria-label="Game link" readonly>${button('copy','Copy link','primary')}<h3>On an iPhone</h3><p>Open in Safari. Tap Share, then Add to Home Screen. Turn on Open as Web App and tap Add.</p>`,'settings');$('link').value=link;
 }
 function letter(open=false){
  if(!open){show('gift','For '+giftName,`<div id="letter">${art(3,'medal')}<h3>A Christmas surprise</h3><p>Special delivery from the North Pole!</p></div>${button('letter','Unwrap it!','primary')}`,'');return}
@@ -120,16 +148,24 @@ function letter(open=false){
  celebrate();playSound('win')
 }
 function duelIntro(){
- show('duel','Snowball duel',`<div class="line">${art('front0','medal')}<div class="big">VS</div>${art('front1','medal')}</div><h3>Two players · One phone</h3><p>Take turns as Santa. Hit as many friends as you can in 30 seconds each. Combos and blocks earn extra points.</p><p>Getting hit briefly freezes you. Highest score wins!</p>${button('duel1','Player 1 ready','primary')}`);
+ show('duel','Snowball duel',`<div class="line">${art('front0','medal')}<div class="big">VS</div>${art('front1','medal')}</div><h3>Two players · One phone</h3>${profile.cozy?'<small class="sub">Duel uses Easy while Cozy mode is on.</small>':difficultyBar()}<p>Take turns as Santa. Hit as many friends as you can in 30 seconds each. Combos and blocks earn extra points.</p><p>Getting hit briefly freezes you. Highest score wins!</p>${button('duel1','Player 1 ready','primary')}`);
 }
+let viewed=0;
 function stageInfo(n){
- const [hits,sec,,,kind,name]=stages[n];
- show('stage','Level '+(1+n),`<h3>${name}</h3><div class="stars large">${stars(profile.stars[n])}</div><p>${kind==='boss'?'Hit the friend wearing a crown':'Hit your friends'} ${hits} times${!profile.cozy&&sec?' in '+sec+' seconds':''}.</p><p>Best score · ${profile.scores[n]}</p>${button('go-'+n,'Play','primary')}`,'levels')
+ viewed=n;
+ const [hits,sec,,,kind,name]=stages[n],z=Math.floor(n/4);
+ const feature={boss:'Only the crown counts. It moves every two hits!',rush:'Watch for fast friends who duck and slide.',glow:'Golden friends count twice!',gifts:'Hit presents for special powers.',storm:'Look out for double throws.'}[kind];
+ show('stage','Level '+(1+n),`<div class="panorama" style="background-image:url(art/${scenes[z]}.webp)">${art('front'+profile.hero)}<b>${lands[z]}</b></div>
+ <h3>${name}</h3>${difficultyBar()}
+ <p>${kind==='boss'?'Hit the crowned friend':'Score'} ${hits}${kind==='boss'?' times':' hits'}${!profile.cozy&&sec?' in '+sec+' seconds':''}.${feature?' '+feature:''}</p>
+ ${button('go-'+n,'Play as '+roster[profile.hero][0],'primary')}
+ <div class="line record"><span class="stars">${stars(profile.stars[n])}</span>Best · ${profile.scores[n]}</div>`,'levels')
 }
+
 function pause(){
  if(!g||g.done)return;
  paused=true;hold=null;queued=null;music();
- show('paused','Time out',`<h3>${g.duel?'Duel · Player '+duel.turn:'Level '+(g.level+1)+' · '+stages[g.level][5]}</h3>${button('resume','Resume','primary')}<div class="line">${button('muteHere',profile.muted?'Sound off':'Sound on')}${button('help','How to play')}</div><div class="line">${button('home','Home')}${g.duel?'':button('retry','Restart')}</div>`,'resume')
+ show('paused','Time out',`<h3>${g.duel?'Duel · Player '+duel.turn:(g.quest?'Star Trail':'Level '+(g.level+1))+' · '+(g.cozy?'Cozy':difficulties[g.difficulty])}</h3>${button('resume','Resume','primary')}<div class="line">${button('muteHere',profile.muted?'Sound off':'Sound on')}${button('help','How to play')}</div><div class="line">${button('home','Home')}${g.duel?'':button('retry','Restart')}</div>`,'resume')
 }
 function finish(){
  const b=g;
@@ -145,25 +181,27 @@ function finish(){
   return;
  }
  let n=b.level,old=completed();
- profile.tags+=b.allTags;profile.gifts+=b.presents;profile.blocks+=b.blocks;profile.combo=Math.max(profile.combo,b.best);
- profile.scores[n]=Math.max(profile.scores[n],b.points);
- profile.stars[n]=Math.max(profile.stars[n],b.stars);save();
- const won=b.won,last=n===11,hero=old<completed()?roster.findIndex(r=>r[2]===completed()):-1;
- if(won){celebrate();current=Math.min(11,completed())}
+ const before=trophies(profile);recordBrawl(profile,b);save();
+ const prize=trophies(profile).filter((v,i)=>v[3]&&!before[i][3]);
+ if(prize.length)toast('Trophy! '+prize.map(v=>v[1]).join(' · '));
+ if(b.quest){finishQuest(b);return}
+ const won=b.won,last=n===stages.length-1,hero=old<completed()?roster.findIndex(r=>r[2]===completed()):-1;
+ if(won){celebrate();current=nextLevel()}
  const unlocked=hero<0?'':button('new-'+hero,art('front'+hero)+`<div><b>${roster[hero][0]} unlocked!</b><small>${roster[hero][1]}</small></div><b>Pick</b>`,'row');
  const tip=won?b.stars===3?'All three stars!':b.life<b.maxLife-1?'Lose one heart or less for another star.':'Get a '+(n===0?3:5)+'-hit combo for another star.':b.boss?'Aim for the crown. Other friends fill your blizzard.':'Hold and slide to throw faster. Shield blocks red snowballs.';
  show('result',won?last?'Snow champion!':'Level complete!':b.life<=0?'Snowed in!':'Time’s up!',`${won?'<div class="stars large">'+stars(b.stars)+'</div>':''}<h3>${b.points} points · ${b.hit}/${b.need} hits</h3><p>Best combo ×${b.best} · ${b.blocks} ${b.blocks===1?'block':'blocks'}</p><p>${tip}</p>${unlocked}${button(won?(last?'awards':'go-'+(n+1)):'retry',won?last?'Trophy shelf':'Next level':'Try again','primary')}<div class="line">${button('home','Home')}${won?button('retry','Replay'):button('cozy','Cozy mode')}</div>`,'home')
 }
 
-async function start(n=0,d=false){
+async function start(n=0,d=false,challenge=null){
  const run=++requestNo;
  if(!loaded){toast('Packing snowballs…');let ok=await ready;if(run!==requestNo)return;
  if(!ok.every(Boolean)){toast('Art couldn’t load. Reopen the game online.');return}loaded=true;$('toast').hidden=true}
  close();$('home').hidden=true;$('hud').hidden=false;$('app').classList.add('playing');hold=null;queued=null;fx=[];confetti=[];paused=false;finishTime=0;hudKey='';
- if(!d){duel=null;current=n}
- g=new Brawl({level:n,hero:profile.hero,cozy:profile.cozy,duel:d,seed:d?duel.seed:Math.floor(Math.random()*2147483647),emit:event});
+ if(!d){duel=null;if(!challenge)current=n}
+ $('trek').hidden=true;$('app').classList.remove('walking');$('arena').setAttribute('aria-label','Snowball arena. Tap a friend to throw.');
+ g=new Brawl({level:n,hero:challenge?6:profile.hero,challenge,difficulty:profile.difficulty,cozy:profile.cozy,duel:d,seed:d?duel.seed:Math.floor(Math.random()*2147483647),emit:event});
  $('combo').textContent='';$('notice').textContent='';$('hint').textContent='Tap a friend to throw!';
- msg(d?'Player '+duel.turn+' · 30 seconds':g.boss?'Hit the crown '+g.need+' times!':n===0?'Land 8 hits to unlock Chloe!':'Level '+(n+1)+' · '+stages[n][5],1.65);
+ msg(d?'Player '+duel.turn+' · 30 seconds':g.boss?'Hit the crown '+g.need+' times!':g.mode==='glow'?'Golden hits count twice!':challenge?challenge[5]:n===0?'Land 8 hits to unlock Chloe!':'Level '+(n+1)+' · '+stages[n][5],1.65);
  music();updateHud();draw()
 }
 let requestNo=0,loaded=false;
@@ -174,7 +212,17 @@ function toggleSound(){
 function act(action){
  const [k,name]=action.split('-'),n=Number(name);
  switch(k){
- case 'play':start(current);break;
+ case 'play':stageInfo(current);break;
+ case 'mode':{
+  profile.cozy=false;profile.difficulty=n;save();
+  const top=$('panel').scrollTop;
+  if(page==='stage')stageInfo(viewed);else if(page==='levels')levels();else if(page==='settings')settings();else if(page==='duel')duelIntro();else if(page==='story')story();else if(page==='trailPause')trailPause();else if(page==='showdown')showdown();
+  $('panel').scrollTop=top;break}
+ case 'reset':resetGame();break;
+ case 'confirm':if(page==='reset')resetGame(true);break;
+ case 'erase':
+  if(page!=='erase')break;
+  profile=freshStart(profile);current=0;selected=0;save();home();toast(noStorage?'Reset in this tab only':'A fresh start with Santa and Piper!');break;
  case 'levels':levels();break;
  case 'heroes':selected=profile.hero;heroes();break;
  case 'pick':selected=n;heroes();break;
@@ -198,14 +246,15 @@ function act(action){
   navigator.clipboard?.writeText($('link').value).then(()=>toast('Link copied!'),()=>{$('link').select();toast('Select Copy to share')})??$('link').select();break;
  case 'set':{
   const top=$('panel').scrollTop;
-  profile[name]=!profile[name];if(name==='music'&&profile.music)profile.muted=false;
+  profile[name]=!profile[name];if(name==='cozy'&&profile.cozy)profile.difficulty=0;if(name==='music'&&profile.music)profile.muted=false;
   save();updateHome();music();settings();$('panel').scrollTop=top;break}
  case 'shield':g?.block();break;
  case 'power':g?.blizzard();break;
  case 'pause':case 'pausePanel':pause();break;
  case 'resume':close();paused=false;music();break;
- case 'retry':start(g.level);break;
- case 'cozy':profile.cozy=true;save();start(g.level);break;
+ case 'retry':g.quest?questBattle():start(g.level);break;
+ case 'cozy':profile.cozy=true;profile.difficulty=0;save();g.quest?questBattle():start(g.level);break;
+ default:trailAction(k,n)
  }
 }
 document.addEventListener('pointerdown',enableAudio,{passive:true,capture:true});
@@ -233,7 +282,8 @@ function onKey(e){
   }
   return
  }
- if(!g){if((k===' '||k==='enter')&&!e.target.closest('button')){e.preventDefault();start(current)}return}
+ if(roaming&&!g){walkKey(k,e);return}
+ if(!g){if((k===' '||k==='enter')&&!e.target.closest('button')){e.preventDefault();stageInfo(current)}return}
  if(g.done)return;
  if(k==='escape'||k==='p')pause();
  if(k===' '){e.preventDefault();g.block()}
@@ -246,7 +296,7 @@ function updateHud(){
  const key=[b.life,b.points,b.energy,b.hit,b.streak,b.guard>0,b.recharge>0,b.stun>0,Math.ceil(b.remaining),b.running,b.done,b.ice>0].join('|');
  if(key!==hudKey){
   hudKey=key;
-  $('goalname').textContent=b.duel?'PLAYER '+duel.turn:b.boss?'CROWN HITS':'LEVEL '+(b.level+1);
+  $('goalname').textContent=b.duel?'PLAYER '+duel.turn:b.boss?'CROWN HITS':b.quest?'STAR TRAIL':'LEVEL '+(b.level+1);
   $('progress').textContent=b.duel?b.points+' pts':b.hit+' / '+b.need;
   $('bar').style.width=(b.duel?b.remaining/b.duration:b.hit/b.need)*100+'%';
   $('timer').textContent=b.duration?Math.ceil(b.remaining)+'s':'';
@@ -273,6 +323,8 @@ function updateHud(){
 function event(type,data){
  const b=g;
  switch(type){
+ case 'rescue':playSound('spark',1);msg('Paw save!');puff(b.player,.82,true);break;
+ case 'double':label(data.x,data.y-.19,'DOUBLE!','#fff571');break;
  case 'throw':playSound('throw',.6,.94+Math.random()*.15);break;
  case 'windup':playSound('pop',.82,.74);break;
  case 'incoming':playSound('throw',.75,.7);break;
@@ -299,13 +351,13 @@ function resize(){
  W=$('app').clientWidth;H=$('app').clientHeight;D=Math.min(3,window.devicePixelRatio||1,Math.sqrt(4900000/(W*H)));
  portrait=W/H<.94;F=Math.min(W,H*1.79);P=Math.min(F*.44,H*.325);
  [ctx,snow,party].forEach(c=>{let s=c===ctx?D:Math.min(D,1.5);c.canvas.width=W*s;c.canvas.height=H*s;c.setTransform(s,0,0,s,0,0)});
- backdrop=null;if(g)draw()
+ backdrop=null;if(g)draw();else if(roaming)drawWorld()
 }
 function backdropOf(zone){
  if(backdrop&&backdrop.zone===zone)return backdrop;
  const c=document.createElement('canvas');c.width=ctx.canvas.width;c.height=ctx.canvas.height;
  const p=c.getContext('2d');p.scale(D,D);
- let im=visual[scenes[zone]],height=H*[.71,.91,1][zone],width=Math.max(W,height*1.73),x=(W-width)/2;
+ let im=visual[scenes[zone]],height=H*([.71,.91,1,.78,.82,.72,.73,.72,.7][zone]||.75),width=Math.max(W,height*1.73),x=(W-width)/2;
  // Preserve a continuous snow texture by projecting the lower field into the foreground.
  const split=Math.floor(im.height*.75),h=Math.floor(height*split/im.height);
  p.drawImage(im,0,0,im.width,split,x,0,width,h);
@@ -341,18 +393,19 @@ function geometry(f){
  return {s,x,base,y:base-s*.43+(1-f.up)*s*.86}
 }
 function friend(f){
- const {s,x,y,base}=geometry(f),w=s*1.22,wallY=base+s*.094;
+ const {s,x,y,base}=geometry(f),w=s*1.22,wallY=base+s*.035;
  const j=Math.sin(g.world*4+f.phase),throwing=Math.sin(f.fire/.38*Math.PI);
  shade(x,wallY+s*.14,w*1.12);
  ctx.save();ctx.beginPath();ctx.rect(x-s,0,s*2,base);ctx.clip();
  const yy=y+Math.min(0,Math.sin(f.age*5))*.038*s+throwing*s*.07;
- if(f.boss&&f.up>.5){
+ if((f.boss||f.lit)&&f.up>.5){
   const a=ctx.createRadialGradient(x,yy,0,x,yy,s*.62);a.addColorStop(0,'#fff290bd');a.addColorStop(1,'#ffdd1200');circle(x,yy,s*.62,a);
  }
  sprite('front'+f.kind,x,yy,s,s*(1+.016*j),j*.043+throwing*.23-f.flash*1.4);
  ctx.restore();
- sprite('fort',x,wallY,w,w*.30);
+ sprite('fort',x,wallY,w,w*.36);
  if(f.up>.65&&!f.down){
+  if(f.lit)sprite('icons0',x,yy-s*.43,s*.39);
   if(f.boss)crown(x+s*.06,yy-s*.43,s*.34);
   if(f.warn){
    let r=Math.max(15,s*.126)*(1+Math.sin(time*13)*.06);
@@ -387,6 +440,7 @@ function player(){
   circle(p,H-.37*P,P*.585,'#6ae7ff92','#efffff',6);circle(p,H-.37*P,P*.54,null,'#29cfff',4)
  }
  sprite('back'+b.hero,p,dy,P,P,Math.sin(b.clock*3)*.033+k*-.26+b.ouch*.38);
+ if(b.rescue)sprite('icons0',p+P*.26,dy-P*.32,P*.19);
  if(b.stun>0)for(let i=0;i<3;i++)sprite('icons0',p+Math.sin(time*9+i*2.1)*P*.4,dy-P*.42+Math.cos(time*9+i*2.1)*P*.08,P*.22)
 }
 function projectile(q,inbound){
@@ -453,6 +507,7 @@ function loop(stamp){
  const dt=now?Math.min((stamp-now)/1000,.33):0;now=stamp;time+=dt;
  if(!document.hidden){
   snowFall();
+  if(roaming&&!g&&!page)walkFrame(dt);
   if(g&&!paused&&!page){
    let remain=dt;
    while(remain>0){
@@ -481,7 +536,20 @@ let partyDirty=false;
 $('shield').insertAdjacentHTML('afterbegin',pic('shield'));
 $('power').insertAdjacentHTML('afterbegin',pic('snow'));
 window.addEventListener('resize',resize);resize();updateHome();if(giftName)letter();requestAnimationFrame(loop);
-if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+// An installed copy can resume from the background without navigating.
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+ window.addEventListener('load',async()=>{
+  try{
+   const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+   let checked=Date.now();
+   document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&Date.now()-checked>15*60*1000){
+     checked=Date.now();reg.update().catch(()=>{})
+    }
+   });
+  }catch{} // Online play still works when offline storage is unavailable.
+ })
+}
 $('heroesArt').addEventListener('pointerdown',e=>{
  if(page||g)return;
  const el=$('heroesArt');el.classList.add('pop');setTimeout(()=>el.classList.remove('pop'),370);

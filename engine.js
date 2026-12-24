@@ -6,10 +6,20 @@ const roster = [
  ['Flurry','Extra-long shield',2],
  ['Chip','One extra heart',4],
  ['Pip','Freezes time a little longer',6],
- ['Dash','Charges blizzards faster',9]
+ ['Dash','Charges blizzards faster',9],
+ ['Piper','Paw save! Her star tag blocks the first hit.',0],
+ ['Yeti','Each blizzard slows time for 3 seconds.',16],
+ ['Princess','Candy Cane Princess heals a heart with any gift.',20],
+ ['Nutcracker','Every shield block adds 3 blizzard charges.',24]
 ];
-const lands=['North Pole','Candy Village','Ice Palace'];
-const scenes=['village','candy','ice'];
+const lands=['North Pole','Candy Village','Ice Palace','Sleigh Summit','Aurora Falls','Peppermint Keep','Toytown','Lantern Woods','Starry Heights'];
+const scenes=['village','candy','ice','summit','cavern','peppermint','factory','grove','star'];
+const difficulties=['Easy','Medium','Hard'];
+const crowns=[3,4,5,7,2,8,9,1,0];
+const speeds=[
+ // time between attacks, warning time, projectile time, movement, number of attackers
+ [1,1,1,1,1], [.65,.75,.81,1.21,2], [.41,.53,.64,1.5,3]
+];
 const stages=[
  // hits to win, seconds, simultaneous friends, attack delay, special rule, title
  [8,0,3,4.8,'learn','First snow'],
@@ -23,29 +33,63 @@ const stages=[
  [20,42,5,2.9,'duck','Crystal caves'],
  [23,44,5,2.8,'slide','Polar drift'],
  [25,45,5,2.7,'storm','Flurry frenzy'],
- [12,48,5,2.65,'boss','Royal rumble']
+ [12,48,5,2.65,'boss','Royal rumble'],
+ [25,45,5,2.75,'slide','Lift off'],
+ [26,45,5,2.7,'gifts','Snow day parcels'],
+ [27,46,5,2.65,'rush','Downhill race'],
+ [13,47,5,2.65,'boss','King of the mountain'],
+ [26,45,5,2.65,'duck','Behind the ice'],
+ [27,45,5,2.65,'glow','Firefly chase'],
+ [28,46,5,2.6,'storm','Waterfall whirl'],
+ [14,48,5,2.6,'boss','Crystal crown'],
+ [28,45,5,2.6,'gifts','Sugar sparkles'],
+ [29,46,5,2.6,'rush','Candy slide'],
+ [30,46,5,2.55,'glow','Golden gumdrops'],
+ [15,48,5,2.55,'boss','Peppermint princess'],
+ [30,47,5,2.55,'slide','Clockwork skates'],
+ [32,47,5,2.5,'gifts','Special delivery'],
+ [31,47,5,2.5,'storm','Wind-up whirlwind'],
+ [16,50,5,2.5,'boss','Nutcracker march'],
+ [32,48,5,2.5,'duck','Hide and seek'],
+ [34,48,5,2.5,'glow','Light the forest'],
+ [33,48,5,2.45,'rush','Treetop dash'],
+ [17,51,5,2.45,'boss','Queen of the pines'],
+ [34,49,5,2.45,'rush','Comet chase'],
+ [36,50,5,2.4,'glow','Shooting stars'],
+ [36,50,5,2.4,'storm','Midnight magic'],
+ [18,54,5,2.4,'boss','Santa’s last stand']
 ];
 const limit=(x,a,b)=>Math.min(b,Math.max(a,x));
 const seedRandom=seed=>()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296};
 class Brawl{
- constructor({level=0,hero=0,duel=false,seed=1,cozy=false,emit=()=>{}}={}){
-  this.level=level;this.zone=duel?seed%3:Math.floor(level/4);this.hero=duel?0:hero;this.duel=duel;this.cozy=!duel&&cozy;this.emit=emit;
+ constructor({level=0,hero=0,duel=false,difficulty=0,challenge=null,seed=1,cozy=false,emit=()=>{}}={}){
+  this.level=level;this.zone=duel?seed%lands.length:Math.floor(level/4);this.hero=duel?0:hero;this.duel=duel;this.cozy=!duel&&cozy;this.emit=emit;
   this.rng=seedRandom(seed);
-  const [need,duration,n,delay,mode]=duel?[Infinity,30,4,3,'duel']:stages[level];
+  this.difficulty=this.cozy?0:difficulty;
+  const [gap,warn,flight,motion,batch]=speeds[this.difficulty];
+  this.flight=(duel?1.55:Math.max(1,1.63-level*.05))*flight;
+  this.warning=(duel?.95:Math.max(.89,1.3-level*.035))*warn;
+  this.batch=batch;this.motion=motion;this.volley=0;this.glowAt=0;
+  this.rescue=this.hero===6;this.quest=!!challenge;
+  const [need,duration,n,delay,mode]=duel?[Infinity,30,4,3,'duel']:(challenge||stages[level]);
   this.need=need;this.duration=this.cozy?0:duration;this.remaining=this.duration;
-  this.mode=mode;this.wait=delay*(this.cozy?1.5:1);this.boss=mode==='boss';
+  this.mode=mode;this.wait=(this.difficulty?Math.min(3.7,delay):delay)*gap*(this.cozy?1.5:1);this.boss=mode==='boss';
   this.maxLife=4+(hero===3&&!duel?1:0);this.life=this.maxLife;
   this.allTags=0;this.clock=0;this.world=0;this.hit=0;this.points=0;this.best=0;this.streak=0;this.chainTime=0;this.blocks=0;this.presents=0;
   this.running=false;this.done=false;this.cool=0;this.recoil=0;this.ouch=0;this.stun=0;this.safety=0;
   this.ice=0;this.guard=0;this.recharge=0;this.maxCharge=this.hero===5?5:7;this.energy=this.hero===0&&!duel?this.maxCharge:0;
   this.shots=[];this.bad=[];this.player=.5;this.aim=.5;this.gift=null;this.giftAt=duel||level===0?Infinity:mode==='gifts'?3:5;
-  this.foes=[];this.attackAt=2.6;this.nextId=0;
+  this.foes=[];this.attackAt=2.6*gap;this.nextId=0;
   this.slots= n===3?[[.5,.435],[.205,.61],[.795,.61]]:n===4?[[.31,.43],[.69,.43],[.16,.625],[.84,.625]]:[[.17,.43],[.5,.43],[.83,.43],[.32,.625],[.68,.625]];
-  let pool=[1,2,3,4,5,0].filter(x=>x!==this.hero);
+  this.pool=(level<12&&!challenge&&!duel?[1,2,3,4,5,0]:[1,2,3,4,5,6,7,8,9,0]).filter(x=>x!==this.hero);
+  let pool=this.pool.slice();
+  if(this.quest&&challenge[6]!==undefined&&!this.boss){
+   pool=[challenge[6],...pool.filter(v=>v!==challenge[6])];
+  }
   if(this.boss){
-   const boss=[3,4,5][this.zone],first=boss===this.hero?0:boss;pool=[first,...pool.filter(x=>x!==first)];
+   const boss=challenge?.[6]??crowns[this.zone],first=boss===this.hero?(boss===0?6:0):boss;pool=[first,...pool.filter(x=>x!==first)];
    if(n===5)this.slots.push(this.slots.splice(0,1)[0]);
-  }else if(level>0||duel){let cut=Math.floor(this.rng()*5);pool=pool.slice(cut).concat(pool.slice(0,cut))}
+  }else if((level>0||duel)&&!(this.quest&&challenge[6]!==undefined)){let cut=Math.floor(this.rng()*(level<12&&!challenge&&!duel?5:pool.length));pool=pool.slice(cut).concat(pool.slice(0,cut))}
   this.slots.forEach(([x,y],i)=>this.foes.push({id:++this.nextId,slot:i,x,y,ox:x,kind:pool[i],boss:this.boss&&i===0,up:1,down:0,age:0,fire:0,warn:0,phase:this.rng()*6.28,flash:0,hide:0,peek:2.5+4*this.rng()}));
  }
  start(){this.running=true}
@@ -59,6 +103,7 @@ class Brawl{
   if(!batch.length)return false;
   this.start();this.energy=0;this.recoil=.24;
   batch.forEach(f=>this.launch(f,f.x,f.y-.06,true));
+  if(this.hero===7)this.ice=Math.max(3,this.ice);
   this.bad=[];this.emit('blizzard');return true;
  }
  launch(foe,x,y,magic=false){
@@ -71,14 +116,14 @@ class Brawl{
   this.launch(target,x,y);this.emit('throw');return true;
  }
  attack(foe){
-  foe.fire=.38;this.bad.push({x0:foe.x,y0:foe.y-.08,x:this.player,y:.855,t:0,life:this.duel?1.55:Math.max(1,1.63-this.level*.05)});
+  foe.fire=.38;this.bad.push({x0:foe.x,y0:foe.y-.08,x:this.player,y:.855,t:0,life:this.flight});
   this.emit('incoming',foe);
  }
  strike(b){
   this.emit('splash',b);
   if(this.gift&&b.id===this.gift.id){
    let type=this.gift.kind;this.presents++;this.gift=null;
-   if(type===0)this.life=Math.min(this.life+1,this.maxLife);
+   if(type===0||this.hero===8)this.life=Math.min(this.life+1,this.maxLife);
    if(type===1)this.ice=this.hero===4?7:4.8;
    if(type===2)this.energy=this.maxCharge;
    this.points+=150;this.emit('gift',type);return;
@@ -91,8 +136,14 @@ class Brawl{
   if(f.boss)score+=100;
   this.points+=score;this.allTags++;
   if(!this.boss||f.boss)this.hit++;
+  if(f.lit){
+   f.lit=false;this.hit=Math.min(this.need,this.hit+1);
+   this.glowAt=this.world+.35;this.emit('double',f)
+  }
   if(!b.magic)this.energy=Math.min(this.maxCharge,this.energy+1);
-  f.flash=.24;f.down=f.boss?.62:(this.duel?1.12:1.04+this.rng()*.85);
+  // On Hard the final instant of a throw is already committed. Magic clears the volley.
+  if(this.difficulty===2&&!b.magic&&f.warn>0&&f.warn<=.21)this.attack(f);
+  f.flash=.24;f.down=f.boss?.62:(this.duel?1.12:1.04+this.rng()*.85)*[1,.86,.70][this.difficulty];
   f.warn=0;f.hide=0;
   this.emit('tag',{f,score});
   if(this.hit>=this.need)this.end(true);
@@ -123,27 +174,36 @@ class Brawl{
    if(f.down>0){
     f.down=Math.max(0,f.down-dt);f.up=Math.max(0,f.up-dt*4.4);
     if(!f.down){f.age=0;f.id=++this.nextId;if(!f.boss&&!this.duel){
-     const next=[0,1,2,3,4,5].filter(k=>k!==this.hero&&!this.foes.some(other=>other!==f&&other.kind===k));
+     const next=this.pool.filter(k=>k!==this.hero&&!this.foes.some(other=>other!==f&&other.kind===k));
      f.kind=next[Math.floor(this.rng()*next.length)]??f.kind;
     }}
     continue;
    }
    f.age+=ds;
-   if(this.mode==='duck'||this.mode==='storm'||f.boss){
+   if(this.mode==='duck'||this.mode==='storm'||this.mode==='rush'||f.boss){
     f.peek-=ds;if(f.peek<=0){if(!f.warn)f.hide=.78;f.peek=3+this.rng()*3}
     f.hide=Math.max(0,f.hide-ds);
    }
    f.up=limit(f.up+(f.hide?-1:1)*dt*4.7,0,1);
-   const amp=this.mode==='slide'||this.mode==='storm'?.081:f.boss?.058:this.duel?.048:.023;
-   f.x=f.ox+amp*Math.sin(this.world*(this.mode==='slide'?2.5:1.7)+f.phase);
+   const amp=this.mode==='rush'?.099:this.mode==='slide'||this.mode==='storm'?.081:f.boss?.058:this.duel?.048:.023;
+   f.x=f.ox+amp*Math.sin(this.world*this.motion*(this.mode==='rush'?3.25:this.mode==='slide'?2.5:1.7)+f.phase);
    if(f.warn>0){f.warn=Math.max(0,f.warn-ds);if(!f.warn)this.attack(f)}
+  }
+  if(this.mode==='glow'&&this.world>=this.glowAt){
+   const up=this.foes.filter(f=>!f.down&&f.up>.65&&!f.lit);
+   if(up.length){
+    for(const f of this.foes)f.lit=false;
+    up[Math.floor(this.rng()*up.length)].lit=true;this.glowAt=this.world+2.6
+   }
   }
   if(this.world>=this.attackAt){
    let list=this.foes.filter(f=>f.up>.85&&!f.down&&!f.hide&&!f.warn);
    if(list.length||this.duel){
-    let f=this.duel?this.foes[Math.floor(this.rng()*this.foes.length)]:list[Math.floor(this.rng()*list.length)];if(!f.down&&f.up>.6)f.warn=this.duel?.95:1.3-this.level*.035;
+    let f=this.duel?this.foes[Math.floor(this.rng()*this.foes.length)]:list[Math.floor(this.rng()*list.length)];if(!f.down&&f.up>.6)f.warn=this.warning;
     this.attackAt=this.duel?this.attackAt+this.wait:this.world+this.wait*(.78+.39*this.rng());
-    if(this.mode==='storm'&&list.length>1)list.find(q=>q!==f).warn=f.warn+.46;
+    this.volley++;
+    const count=this.mode==='storm'?Math.max(this.batch,2):this.volley%3===1&&this.difficulty!==2?1:this.batch;
+    list.filter(q=>q!==f).slice(0,count-1).forEach((q,i)=>q.warn=this.warning+(this.difficulty===2?.29:.46)*(i+1));
     this.emit('windup',f)
    }
   }
@@ -167,8 +227,10 @@ class Brawl{
    let b=this.bad[i];b.t+=ds/b.life;
    if(b.t>=1){
     this.bad.splice(i,1);this.emit('splash',b);
-    if(this.guard>0){this.blocks++;this.points+=75;this.emit('block');continue}
+    if(this.guard>0){this.blocks++;this.points+=75;
+     if(this.hero===9)this.energy=Math.min(this.energy+3,this.maxCharge);this.emit('block');continue}
     if(Math.abs(b.x-this.player)>.16||this.safety>0)continue;
+    if(this.rescue){this.rescue=false;this.safety=1.1;this.emit('rescue');continue}
     this.ouch=.5;this.safety=1.1;this.streak=0;
     if(!this.duel&&!this.cozy)this.life--;
     else this.stun=.62;
@@ -181,4 +243,4 @@ class Brawl{
   }
  }
 }
-if(typeof module!=='undefined')module.exports={Brawl,stages,roster,limit};
+if(typeof module!=='undefined')module.exports={Brawl,stages,roster,limit,scenes,lands,crowns,seedRandom,difficulties};

@@ -1,0 +1,115 @@
+/* Star Trail additions to the original snow-globe menu */
+#scenery{background-image:url(art/grove.webp)}
+#scenery:after{background:radial-gradient(ellipse at 28% 46%,#2422716b,transparent 54%),linear-gradient(0deg,#3972da35,transparent 38%)}
+#paths{display:flex;gap:4%;width:100%;align-items:center;justify-content:center}
+#actions{width:calc(var(--unit)*43)}
+#paths #play,#paths #adventure{font-size:calc(var(--unit)*2.47);padding:0;min-height:0;height:calc(var(--unit)*6.58);letter-spacing:0;gap:.3em}
+#paths #play{width:38%}
+#paths #adventure{width:58%;background:linear-gradient(#ffbb48,#ff9021 45%,#f56809 49%,#f24e0e 75%,#ff7917);--low:#b52c14;--out:#562050;text-shadow:0 .095em #ba300d;overflow:visible}
+#adventure:after,#adventure:before{content:none}
+#adventure img{width:2.12em;filter:drop-shadow(0 2px 1px #802414)}
+nav{width:77%}
+
+#heroesArt{top:53%;width:calc(var(--unit)*49);right:calc(50% - var(--unit) * 49.5)}
+.card.locked img{filter:saturate(.64);opacity:.8}
+.heroSpot{display:flex;align-items:center;gap:12px;text-align:left}
+.heroSpot img{width:min(30%,17vh)}
+.heroSpot p{font-size:1rem;margin-top:.25em}
+.cards{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.cards .card b{font-size:clamp(12px,2.75vw,14px);letter-spacing:-.04em}
+.cards .card{padding:6px 0;border-radius:14px}
+.cards .card img{width:97%}
+.cards .lock{font-size:12px}
+.chapter .card i{position:absolute;top:-7px;right:-6px;font-size:11px;background:#6b269a;border:1px solid white;border-radius:10px;padding:2px 5px;color:white;font-style:normal}
+.modes{display:flex;padding:4px;gap:4px;background:#123978;border-radius:22px;box-shadow:inset 0 4px 3px #032866}
+.mode{border-radius:18px;font-weight:900;color:white;font-size:clamp(14px,3.8vw,17px);flex:1;min-height:39px}
+.mode[aria-pressed=true]{background:linear-gradient(#a4ed4d,#4abd0a);border:2px solid white;text-shadow:0 2px #176503}
+.mode:nth-child(2)[aria-pressed=true]{background:linear-gradient(#ffc045,#f87815);text-shadow:0 2px #9b3714}
+.mode:nth-child(3)[aria-pressed=true]{background:linear-gradient(#ff7881,#ee2852);text-shadow:0 2px #98112d}
+.difficulty{margin-top:-8px}
+.quiet{color:#963044;font-size:1rem;min-height:43px;text-decoration:underline}
+.record .stars{width:98px}
+.panorama,.storyTile{display:flex;position:relative;isolation:isolate;overflow:hidden;align-items:flex-end;justify-content:center;border:3px solid white;box-shadow:0 3px #417bd9;border-radius:20px;height:clamp(90px,16vh,150px);background-size:cover;background-position:center 35%;color:white}
+.panorama img{position:absolute;height:92%;left:3%;bottom:-4%;filter:drop-shadow(0 4px 3px #16286b80)}
+.panorama b,.storyTile span{width:100%;position:relative;font-size:clamp(17px,4vw,21px);letter-spacing:-.01em;-webkit-text-stroke:.25em #062153;paint-order:stroke fill;line-height:1.1;text-align:right;padding:.5em}
+.speaker{width:min(137px,21vh);align-self:center}
+.speech{padding:15px;border-radius:18px;background:white;box-shadow:0 3px #9acbe7}
+.storyGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.storyTile{height:clamp(97px,16vh,145px);border-radius:15px}
+.storyTile img{height:70%;position:absolute;left:0;bottom:-6%;z-index:-1;filter:drop-shadow(0 1px 4px #11265455)}
+.storyTile span{font-size:clamp(13px,3vw,17px);text-align:center;position:absolute;top:0;left:0;line-height:1.05}
+.storyTile i{display:flex;align-items:center;font-size:14px;padding:.27em;background:#0a387de6;color:#ffe862;font-style:normal;position:absolute;bottom:0;right:0;border-radius:12px 0 0 0;min-width:25px}
+.storyTile i svg{width:1.15em;height:1.15em}
+.storyTile.active{border-color:#ffe858;box-shadow:0 0 0 3px #f28417}
+.storyTile:disabled{filter:saturate(.6) brightness(.72)}
+.tally{display:flex;justify-content:center;align-items:center;gap:.4em}
+.tally img,.tally svg{width:29px;height:29px}
+.tally svg{color:#ce520c}
+.walking #arena{cursor:pointer}
+#trek{position:absolute;inset:0;pointer-events:none}
+#trek button,#stick{pointer-events:auto}
+#trek header{--size:clamp(44px,7vmin,64px)}
+#trek .round img{width:96%}
+#trailTask,#walkTip{border:2px solid #fff;box-shadow:0 3px 0 #07326a;color:white;background:#0b306bf2;border-radius:26px;display:flex;flex-direction:column;align-items:center;line-height:1.13;min-height:52px;padding:7px 17px;max-width:62vw;font-size:clamp(15px,2.35vmin,21px)}
+#trailTask small{color:#ffea67;font-size:.84em}
+#stick{position:absolute;bottom:calc(var(--bt) + 1.2vh);left:var(--lt);border:3px solid #ffffffe8;background:#13448966;box-shadow:0 3px 0 #10397377,inset 0 4px 14px #021b5c63;width:clamp(98px,20vmin,160px);aspect-ratio:1;border-radius:100%;display:grid;place-items:center;touch-action:none;cursor:grab}
+#stick i{border:3px solid white;width:52%;aspect-ratio:1;border-radius:100%;background:radial-gradient(circle at 40% 30%,#aaf4ff 0%,#2784eb 55%,#003897 100%);box-shadow:0 4px 0 #0d4186;pointer-events:none}
+#interact{position:absolute;right:var(--rt);bottom:calc(var(--bt) + 3.2vh);font-size:clamp(19px,3.6vmin,29px);padding:.56em 1.1em;--tint:#ae86ff;--tone:#9755ed;--deep:#7a32d9;--low:#5329aa;--out:#3a1769}
+#walkTip{position:absolute;bottom:calc(var(--bt) + 2vh);left:50%;transform:translateX(-50%);justify-content:center;text-align:center;max-width:36vw;min-height:0;font-size:15px}
+#mini{position:relative;overflow:hidden;border-radius:20px;border:3px solid #5caae7}
+#sketch{position:relative;display:block;width:100%;height:auto}
+.pin{position:absolute;transform:translate(-50%,-50%);width:10%;aspect-ratio:1;background:#1266ce;border-radius:100%;border:2px solid white;box-shadow:0 2px 4px #0617627a}
+.pin img{width:113%}
+.pin:disabled{background:#e53139;border:2px solid #fff}
+.pin.seek{background:#ffd734;box-shadow:0 0 0 3px #ee8615}
+.pin:active:enabled{transform:translate(-50%,-50%)}
+@media(max-aspect-ratio:11/10){
+ #actions{width:min(91vw,58vh);gap:clamp(15px,2.8vh,23px)}
+ #paths #play,#paths #adventure{font-size:min(5.6vw,3.6vh);height:min(15.5vw,9.3vh)}
+ #heroesArt{top:auto;right:auto;width:100%}
+ #group{height:127%;top:-13%}
+ h1{width:min(88vw,45vh)}
+ nav{width:min(93%,45vh)}
+ nav button{font-size:clamp(13px,min(3.6vw,2.35vh),19px)}
+ #home .score{font-size:clamp(17px,4.6vw,25px)}
+ #walkTip{max-width:41vw;font-size:13px;padding:7px;bottom:calc(var(--bt) + 2.5vh)}
+}
+@media(max-width:490px){
+ .cards{grid-template-columns:repeat(3,1fr);gap:12px}
+ .cards .card b{font-size:14px}
+ .cards .card img{max-width:9vh}
+ .cards .card:last-child{grid-column:2}
+ .storyGrid{gap:8px}
+ .storyTile{height:clamp(87px,25vw,120px)}
+ .storyTile span{padding:5px}
+
+ #trailTask{padding:6px 11px}
+ #panel .primary{font-size:21px}
+}
+@media(max-width:374px){.cards .card b{font-size:12px}#walkTip{bottom:calc(var(--bt) + 14vh)}}
+@media(min-aspect-ratio:11/10) and (max-height:520px){
+ #paths #play,#paths #adventure{font-size:calc(var(--unit)*2.55)}
+ #actions{width:calc(var(--unit)*46)}
+ #trek header{--top:8px;--size:42px}
+ #trailTask{min-height:42px;padding:4px 22px}
+ .panorama,.speaker{display:none}
+ #panel .head{min-height:46px}
+ #panel h2{font-size:23px}
+ .content{gap:12px}
+ .content>.line.record{display:none}
+ .cards .card b{font-size:12px}
+}
+.pin:disabled{width:7.8%;pointer-events:none;z-index:0}
+.pin:enabled{z-index:1}
+.pin svg{color:#ffcf22;width:90%;height:90%}
+.trinket{width:100%;height:100%;display:block;background:url(art/props.webp) no-repeat;background-size:300% 300%}
+.trinket.lamp{background-position:0 50%}.trinket.crystal{background-position:100% 50%}.trinket.sweet{background-position:0 100%}
+.pairBoard{display:grid;grid-template-columns:repeat(var(--columns),1fr);gap:8px}
+.mitten{font-size:clamp(24px,8vw,38px);aspect-ratio: .82;color:white;background:linear-gradient(155deg,#55d5ff,#1359dc);border:3px solid white;box-shadow:0 3px 0 #08408b;border-radius:15px}
+.mitten.flipped{background:#d4f3ff}
+.mitten.matched{background:#90ee61;box-shadow:0 3px 0 #21740c}
+.mitten img{width:92%}
+@media(max-width:360px){#home .score small{display:none}}
+@media(max-aspect-ratio:11/10) and (max-height:690px){#group{height:118%;top:-7%}h1{width:min(84vw,43vh)}}
+.reduced *,.reduced *:before{animation:none!important;transition:none!important}
+#panel .modes .mode{white-space:nowrap}
